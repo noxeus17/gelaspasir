@@ -116,25 +116,25 @@
     position: relative;
     cursor: pointer;
     touch-action: manipulation;
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
     will-change: transform;
     z-index: 1;
-    padding-top: 8px; /* Ruang untuk bibir corong yang sedikit melebar */
+    padding-top: 8px;
   }
 
   .bottle-wrapper.selected {
     transform: translateY(-28px);
-    z-index: 15;
+    z-index: 18;
     filter: drop-shadow(0 10px 18px rgba(255, 230, 100, 0.55));
   }
 
   .bottle-wrapper.pouring {
-    z-index: 40;
+    z-index: 42;
     filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.68));
   }
 
   .bottle-wrapper.receiving {
-    z-index: 12;
+    z-index: 14;
   }
 
   .bottle-wrapper.spawn {
@@ -156,7 +156,6 @@
     75% { transform: translateX(6px); }
   }
 
-  /* Bibir/corong gelas yang sedikit melebar di bagian atas */
   .bottle-rim {
     position: absolute;
     top: 2px;
@@ -178,7 +177,6 @@
     border-color: #ffe066;
   }
 
-  /* Redesign gelas: lebih lebar & proporsional */
   .bottle {
     width: 54px;
     height: 174px;
@@ -209,7 +207,6 @@
       0 14px 26px rgba(0, 0, 0, 0.55);
   }
 
-  /* Kilau vertikal kaca gelas */
   .bottle::after {
     content: '';
     position: absolute;
@@ -223,7 +220,6 @@
     z-index: 4;
   }
 
-  /* Lapisan pasir dengan tekstur halus */
   .layer {
     width: 100%;
     height: 25px;
@@ -237,7 +233,6 @@
     overflow: hidden;
   }
 
-  /* Tekstur butiran pasir halus pada lapisan */
   .layer::before {
     content: '';
     position: absolute;
@@ -276,15 +271,13 @@
     100% { transform: scaleY(1); opacity: 1; }
   }
 
-  /* 6 Warna pasir utama */
-  .color-0 { background: linear-gradient(135deg, #ff5b6e, #d62839); } /* Merah */
-  .color-1 { background: linear-gradient(135deg, #38ef7d, #11998e); } /* Hijau */
-  .color-2 { background: linear-gradient(135deg, #42a5f5, #1565c0); } /* Biru */
-  .color-3 { background: linear-gradient(135deg, #ffe066, #f5a623); } /* Kuning */
-  .color-4 { background: linear-gradient(135deg, #c56cf0, #8e44ad); } /* Ungu */
-  .color-5 { background: linear-gradient(135deg, #ff9f43, #e67e22); } /* Oranye */
+  .color-0 { background: linear-gradient(135deg, #ff5b6e, #d62839); }
+  .color-1 { background: linear-gradient(135deg, #38ef7d, #11998e); }
+  .color-2 { background: linear-gradient(135deg, #42a5f5, #1565c0); }
+  .color-3 { background: linear-gradient(135deg, #ffe066, #f5a623); }
+  .color-4 { background: linear-gradient(135deg, #c56cf0, #8e44ad); }
+  .color-5 { background: linear-gradient(135deg, #ff9f43, #e67e22); }
 
-  /* Aliran pasir dari ujung corong ke dalam corong tujuan */
   .pour-stream {
     position: fixed;
     width: 6.5px;
@@ -476,11 +469,13 @@
   const STORAGE_KEY = 'magic_sort_6_level';
 
   let tubes = [];
+  let reservedCounts = []; // Menampung pasir yang sedang dalam perjalanan (belum mendarat di tujuan)
+  let incomingCounts = []; // Menampung kapasitas yang sudah dipesan oleh tuangan aktif
+  let activePourCount = []; // Jumlah animasi tuang aktif per gelas asal
   let history = [];
   let selectedTube = null;
   let moves = 0;
   let level = Math.max(1, parseInt(localStorage.getItem(STORAGE_KEY), 10) || 1);
-  let isAnimating = false;
   let gameEnded = false;
   let soundEnabled = true;
   let audioCtx = null;
@@ -518,7 +513,6 @@
     }
   }
 
-  // SFX suara pasir mengalir halus (granular noise + band-pass sweep)
   function playSandPourSFX(durationSec = 0.42, layerCount = 1) {
     if (!soundEnabled) return;
     ensureAudio();
@@ -530,11 +524,9 @@
     const buffer = audioCtx.createBuffer(1, length, sampleRate);
     const data = buffer.getChannelData(0);
 
-    // Buat noise bertekstur butiran pasir (granular crackle + soft hiss)
     let lastOut = 0;
     for (let i = 0; i < length; i++) {
       const white = Math.random() * 2 - 1;
-      // Modulasi butiran mikro agar terdengar seperti butiran pasir halus bergesekan
       const grain = Math.random() > 0.72 ? (Math.random() * 2 - 1) * 1.35 : white * 0.45;
       lastOut = (lastOut + 0.35 * grain) / 1.35;
       data[i] = lastOut;
@@ -543,7 +535,6 @@
     const noise = audioCtx.createBufferSource();
     noise.buffer = buffer;
 
-    // Filter bandpass untuk karakter suara pasir kaca
     const bandpass = audioCtx.createBiquadFilter();
     bandpass.type = 'bandpass';
     bandpass.frequency.setValueAtTime(2200, now);
@@ -551,17 +542,15 @@
     bandpass.frequency.linearRampToValueAtTime(2600, now + durationSec);
     bandpass.Q.value = 1.6;
 
-    // Highpass lembut agar tidak mendengung
     const highpass = audioCtx.createBiquadFilter();
     highpass.type = 'highpass';
     highpass.frequency.value = 950;
 
-    // Envelope volume: fade-in halus, tahan saat pasir turun, fade-out
     const gain = audioCtx.createGain();
-    const peakGain = Math.min(0.28, 0.16 + layerCount * 0.025);
+    const peakGain = Math.min(0.24, 0.13 + layerCount * 0.02);
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(peakGain, now + 0.06);
-    gain.gain.setValueAtTime(peakGain * 0.9, now + durationSec - 0.1);
+    gain.gain.setValueAtTime(peakGain * 0.85, now + durationSec - 0.1);
     gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
 
     noise.connect(highpass);
@@ -647,10 +636,12 @@
 
   function initGame() {
     tubes = generateLevel();
+    reservedCounts = tubes.map(() => 0);
+    incomingCounts = tubes.map(() => 0);
+    activePourCount = tubes.map(() => 0);
     history = [];
     selectedTube = null;
     moves = 0;
-    isAnimating = false;
     gameEnded = false;
     saveProgress();
     updateUI(true);
@@ -664,11 +655,51 @@
     });
   }
 
+  function hasAnyActivePour() {
+    return activePourCount.some(c => c > 0);
+  }
+
   function updateUI(withSpawn = false) {
     movesText.textContent = `Langkah: ${moves}`;
     levelText.textContent = `Level ${level}`;
-    undoBtn.disabled = history.length === 0;
+    undoBtn.disabled = history.length === 0 || hasAnyActivePour();
     renderBoard(withSpawn);
+  }
+
+  function syncBottleVisual(index, opts = {}) {
+    const wrapper = boardEl.querySelector(`.bottle-wrapper[data-index="${index}"]`);
+    if (!wrapper) return;
+
+    const tube = tubes[index];
+    const isSolved = tube.length === BOTTLE_CAPACITY && tube.every(c => c === tube[0]);
+
+    wrapper.classList.toggle('selected', selectedTube === index && activePourCount[index] === 0);
+    wrapper.classList.toggle('solved-wrap', isSolved);
+
+    const bottle = wrapper.querySelector('.bottle');
+    if (!bottle) return;
+    bottle.classList.toggle('solved', isSolved);
+
+    const existingLayers = Array.from(bottle.querySelectorAll('.layer'));
+    const targetLen = tube.length;
+
+    // Jika sedang ada animasi draining/filling di gelas ini, jangan timpa total kecuali jumlahnya berubah saat selesai
+    if (opts.forceRebuild || existingLayers.length !== targetLen) {
+      bottle.innerHTML = '';
+      tube.forEach((colorId, idx) => {
+        const layer = document.createElement('div');
+        layer.className = `layer color-${colorId}`;
+        if (opts.fillFromIndex !== undefined && idx >= opts.fillFromIndex) {
+          layer.classList.add('filling');
+        }
+        bottle.appendChild(layer);
+      });
+    } else {
+      tube.forEach((colorId, idx) => {
+        const layer = existingLayers[idx];
+        layer.className = `layer color-${colorId}`;
+      });
+    }
   }
 
   function renderBoard(withSpawn = false) {
@@ -679,7 +710,7 @@
 
       const wrapper = document.createElement('div');
       wrapper.className = 'bottle-wrapper'
-        + (selectedTube === index ? ' selected' : '')
+        + (selectedTube === index && activePourCount[index] === 0 ? ' selected' : '')
         + (isSolved ? ' solved-wrap' : '');
       if (withSpawn) wrapper.classList.add('spawn');
       wrapper.dataset.index = index;
@@ -712,22 +743,26 @@
   }
 
   function handleTubeClick(index) {
-    if (isAnimating || gameEnded) return;
+    if (gameEnded) return;
 
     if (selectedTube === null) {
       if (tubes[index].length > 0) {
         selectedTube = index;
         playGlassTapSFX(640);
-        renderBoard(false);
+        syncBottleVisual(index);
       }
     } else if (selectedTube === index) {
       selectedTube = null;
       playGlassTapSFX(500);
-      renderBoard(false);
+      syncBottleVisual(index);
     } else {
       if (canPour(selectedTube, index)) {
-        animatePour(selectedTube, index);
+        const prevSelected = selectedTube;
+        selectedTube = null;
+        syncBottleVisual(prevSelected);
+        startConcurrentPour(prevSelected, index);
       } else {
+        const prevSelected = selectedTube;
         triggerShake(index);
         playGlassTapSFX(320);
         if (tubes[index].length > 0) {
@@ -735,16 +770,20 @@
         } else {
           selectedTube = null;
         }
-        renderBoard(false);
+        syncBottleVisual(prevSelected);
+        syncBottleVisual(index);
       }
     }
   }
 
   function canPour(fromIdx, toIdx) {
+    if (fromIdx === toIdx) return false;
     const from = tubes[fromIdx];
     const to = tubes[toIdx];
     if (from.length === 0) return false;
-    if (to.length >= BOTTLE_CAPACITY) return false;
+
+    const effectiveToLength = to.length + incomingCounts[toIdx];
+    if (effectiveToLength >= BOTTLE_CAPACITY) return false;
 
     const topFrom = from[from.length - 1];
     const topTo = to.length > 0 ? to[to.length - 1] : null;
@@ -760,27 +799,60 @@
       if (from[i] === topColor) count++;
       else break;
     }
-    return Math.min(count, BOTTLE_CAPACITY - to.length);
+    const availableSpace = BOTTLE_CAPACITY - (to.length + incomingCounts[toIdx]);
+    return Math.min(count, Math.max(0, availableSpace));
   }
 
-  function animatePour(fromIdx, toIdx) {
-    isAnimating = true;
+  function startConcurrentPour(fromIdx, toIdx) {
+    const moveCount = getPourCount(fromIdx, toIdx);
+    if (moveCount <= 0) return;
+
+    const colorId = tubes[fromIdx][tubes[fromIdx].length - 1];
+    const colorHex = COLOR_HEX[colorId];
+    const currentSandCount = tubes[fromIdx].length;
+
+    // Kunci/reservasikan lapisan yang akan dituang & kapasitas tujuan secara atomik
+    saveHistory();
+    const poppedColors = [];
+    for (let i = 0; i < moveCount; i++) {
+      poppedColors.push(tubes[fromIdx].pop());
+    }
+    reservedCounts[fromIdx] += moveCount;
+    incomingCounts[toIdx] += moveCount;
+    activePourCount[fromIdx]++;
+    moves++;
+    movesText.textContent = `Langkah: ${moves}`;
+    undoBtn.disabled = true;
 
     const fromEl = boardEl.querySelector(`.bottle-wrapper[data-index="${fromIdx}"]`);
     const toEl = boardEl.querySelector(`.bottle-wrapper[data-index="${toIdx}"]`);
     if (!fromEl || !toEl) {
-      finishPour(fromIdx, toIdx);
+      commitArrival(fromIdx, toIdx, poppedColors, moveCount);
       return;
     }
 
-    fromEl.classList.remove('selected');
-    fromEl.classList.add('pouring');
-    toEl.classList.add('receiving');
-
-    void fromEl.offsetWidth;
-
+    // Buat klon animasi melayang (floating ghost) agar gelas asli di barisan tetap bisa diklik/dipilih kapan saja!
     const fromRect = fromEl.getBoundingClientRect();
     const toRect = toEl.getBoundingClientRect();
+
+    const ghost = fromEl.cloneNode(true);
+    ghost.classList.remove('selected', 'spawn', 'shake');
+    ghost.classList.add('pouring');
+    ghost.style.position = 'fixed';
+    ghost.style.left = `${fromRect.left}px`;
+    ghost.style.top = `${fromRect.top}px`;
+    ghost.style.width = `${fromRect.width}px`;
+    ghost.style.height = `${fromRect.height}px`;
+    ghost.style.margin = '0';
+    ghost.style.pointerEvents = 'none';
+    ghost.style.transformOrigin = 'center center';
+    ghost.style.transition = 'none';
+    ghost.style.transform = 'translate(0px, 0px) rotate(0deg)';
+    document.body.appendChild(ghost);
+
+    // Sembunyikan sementara gelas asal saat klonnya melayang agar tidak terlihat ganda
+    fromEl.style.opacity = '0';
+    toEl.classList.add('receiving');
 
     const w = fromRect.width;
     const h = fromRect.height;
@@ -789,11 +861,6 @@
     const sourceCenterX = fromRect.left + fromRect.width / 2;
     const pourRight = targetCenterX >= sourceCenterX;
 
-    // Sudut kemiringan adaptif berdasarkan sisa pasir di dalam gelas asal:
-    // - Pasir penuh (6 lapis): miring ~62° (cukup sedikit miring, pasir sudah di dekat bibir)
-    // - Pasir tengah (3-4 lapis): miring ~82°-90°
-    // - Pasir sisa 1-2 lapis di dasar: miring 104°-112° (>90°) sehingga pantat gelas lebih tinggi daripada moncongnya!
-    const currentSandCount = tubes[fromIdx].length;
     const angleBySandCount = {
       6: 62,
       5: 72,
@@ -806,11 +873,9 @@
     const tiltDeg = pourRight ? absTiltDeg : -absTiltDeg;
     const rad = (tiltDeg * Math.PI) / 180;
 
-    // Ujung corong/moncong gelas asal dalam koordinat lokal wrapper (sebelum rotasi)
     const spoutLocalX = pourRight ? w : 0;
     const spoutLocalY = 4;
 
-    // Hitung posisi ujung moncong setelah diputar di sekitar titik tengah gelas
     const cx = w / 2;
     const cy = h / 2;
     const relX = spoutLocalX - cx;
@@ -818,7 +883,6 @@
     const rotatedSpoutOffsetX = cx + (relX * Math.cos(rad) - relY * Math.sin(rad));
     const rotatedSpoutOffsetY = cy + (relX * Math.sin(rad) + relY * Math.cos(rad));
 
-    // Berikan jarak yang jelas di atas mulut corong gelas tujuan
     const verticalGap = 28;
     const horizontalLead = pourRight ? -11 : 11;
     const desiredSpoutX = targetCenterX + horizontalLead;
@@ -827,34 +891,30 @@
     const finalDx = desiredSpoutX - (fromRect.left + rotatedSpoutOffsetX);
     const finalDy = desiredSpoutY - (fromRect.top + rotatedSpoutOffsetY);
 
-    // Fase 1: Keluar vertikal dari barisan secara mulus
     const liftHeight = Math.min(-36, finalDy - 20);
-    fromEl.style.transformOrigin = 'center center';
-    fromEl.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
-    fromEl.style.transform = `translate(0px, ${liftHeight}px) rotate(0deg)`;
 
-    // Fase 2: Meluncur halus & memiringkan gelas sesuai sisa pasir di dalamnya
+    // Fase 1: Keluar vertikal dari barisan
+    requestAnimationFrame(() => {
+      ghost.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+      ghost.style.transform = `translate(0px, ${liftHeight}px) rotate(0deg)`;
+    });
+
+    // Fase 2: Meluncur ke atas corong tujuan & miring sesuai sisa pasir
     setTimeout(() => {
-      fromEl.style.transition = 'transform 0.35s cubic-bezier(0.25, 1, 0.5, 1)';
-      fromEl.style.transform = `translate(${finalDx.toFixed(1)}px, ${finalDy.toFixed(1)}px) rotate(${tiltDeg}deg)`;
+      ghost.style.transition = 'transform 0.32s cubic-bezier(0.25, 1, 0.5, 1)';
+      ghost.style.transform = `translate(${finalDx.toFixed(1)}px, ${finalDy.toFixed(1)}px) rotate(${tiltDeg}deg)`;
 
-      // Fase 3: Pasir mengalir + SFX suara pasir
+      // Fase 3: Pasir mengalir + SFX
       setTimeout(() => {
-        const colorId = tubes[fromIdx][tubes[fromIdx].length - 1];
-        const colorHex = COLOR_HEX[colorId];
-        const moveCount = getPourCount(fromIdx, toIdx);
+        playSandPourSFX(0.42, moveCount);
 
-        // Putar efek suara pasir mengalir
-        playSandPourSFX(0.45, moveCount);
-
-        const fromBottle = fromEl.querySelector('.bottle');
-        const fromLayers = fromBottle ? Array.from(fromBottle.querySelectorAll('.layer')) : [];
+        const ghostBottle = ghost.querySelector('.bottle');
+        const ghostLayers = ghostBottle ? Array.from(ghostBottle.querySelectorAll('.layer')) : [];
         for (let i = 0; i < moveCount; i++) {
-          const targetLayer = fromLayers[fromLayers.length - 1 - i];
+          const targetLayer = ghostLayers[ghostLayers.length - 1 - i];
           if (targetLayer) targetLayer.classList.add('draining');
         }
 
-        const toBottle = toEl.querySelector('.bottle');
         const currentToCount = tubes[toIdx].length;
         const innerHeight = toRect.height - 14;
         const layerHeight = innerHeight / BOTTLE_CAPACITY;
@@ -868,32 +928,52 @@
           colorHex
         );
 
+        // Pasir mendarat di gelas tujuan
         setTimeout(() => {
-          if (toBottle) {
-            for (let i = 0; i < moveCount; i++) {
-              const newLayer = document.createElement('div');
-              newLayer.className = `layer color-${colorId} filling`;
-              toBottle.appendChild(newLayer);
-            }
+          const fillStartIdx = tubes[toIdx].length;
+          for (let i = 0; i < moveCount; i++) {
+            tubes[toIdx].push(poppedColors[i]);
           }
+          reservedCounts[fromIdx] -= moveCount;
+          incomingCounts[toIdx] -= moveCount;
+          syncBottleVisual(toIdx, { forceRebuild: true, fillFromIndex: fillStartIdx });
         }, 120);
 
-        // Fase 4: Tegakkan gelas dan turun vertikal kembali ke barisan
+        // Fase 4: Tegakkan & turun kembali ke barisan
         setTimeout(() => {
-          fromEl.style.transition = 'transform 0.30s cubic-bezier(0.25, 1, 0.5, 1)';
-          fromEl.style.transform = `translate(0px, ${liftHeight}px) rotate(0deg)`;
+          ghost.style.transition = 'transform 0.28s cubic-bezier(0.25, 1, 0.5, 1)';
+          ghost.style.transform = `translate(0px, ${liftHeight}px) rotate(0deg)`;
 
           setTimeout(() => {
-            fromEl.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
-            fromEl.style.transform = 'translate(0px, 0px) rotate(0deg)';
+            ghost.style.transition = 'transform 0.20s cubic-bezier(0.22, 1, 0.36, 1)';
+            ghost.style.transform = 'translate(0px, 0px) rotate(0deg)';
 
             setTimeout(() => {
-              finishPour(fromIdx, toIdx);
-            }, 220);
-          }, 280);
-        }, 450);
-      }, 320);
-    }, 220);
+              ghost.remove();
+              fromEl.style.opacity = '1';
+              toEl.classList.remove('receiving');
+              activePourCount[fromIdx] = Math.max(0, activePourCount[fromIdx] - 1);
+              syncBottleVisual(fromIdx, { forceRebuild: true });
+              undoBtn.disabled = history.length === 0 || hasAnyActivePour();
+              checkEndConditions();
+            }, 200);
+          }, 260);
+        }, 420);
+      }, 300);
+    }, 200);
+  }
+
+  function commitArrival(fromIdx, toIdx, poppedColors, moveCount) {
+    for (let i = 0; i < moveCount; i++) {
+      tubes[toIdx].push(poppedColors[i]);
+    }
+    reservedCounts[fromIdx] = Math.max(0, reservedCounts[fromIdx] - moveCount);
+    incomingCounts[toIdx] = Math.max(0, incomingCounts[toIdx] - moveCount);
+    activePourCount[fromIdx] = Math.max(0, activePourCount[fromIdx] - 1);
+    syncBottleVisual(fromIdx, { forceRebuild: true });
+    syncBottleVisual(toIdx, { forceRebuild: true });
+    undoBtn.disabled = history.length === 0 || hasAnyActivePour();
+    checkEndConditions();
   }
 
   function spawnPourStream(startX, startY, endX, endY, colorHex) {
@@ -920,7 +1000,6 @@
       stream.style.transform = `rotate(${angleDeg}deg) scaleY(1)`;
     });
 
-    // Butiran pasir yang berjatuhan dari moncong ke permukaan gelas tujuan
     for (let p = 0; p < 8; p++) {
       setTimeout(() => {
         const dot = document.createElement('div');
@@ -963,31 +1042,8 @@
     }, 350);
   }
 
-  function finishPour(fromIdx, toIdx) {
-    saveHistory();
-
-    const from = tubes[fromIdx];
-    const to = tubes[toIdx];
-    const topColor = from[from.length - 1];
-
-    let count = 0;
-    for (let i = from.length - 1; i >= 0; i--) {
-      if (from[i] === topColor) count++;
-      else break;
-    }
-
-    const space = BOTTLE_CAPACITY - to.length;
-    const moveCount = Math.min(count, space);
-
-    for (let i = 0; i < moveCount; i++) {
-      to.push(from.pop());
-    }
-
-    moves++;
-    selectedTube = null;
-    isAnimating = false;
-
-    updateUI(false);
+  function checkEndConditions() {
+    if (hasAnyActivePour() || gameEnded) return;
 
     if (checkWin()) {
       gameEnded = true;
@@ -1030,7 +1086,7 @@
   }
 
   function undoLastMove() {
-    if (isAnimating || history.length === 0) return;
+    if (hasAnyActivePour() || history.length === 0) return;
     const last = history.pop();
     tubes = last.tubes;
     moves = last.moves;
@@ -1061,13 +1117,13 @@
         initGame();
       };
     }
-    setTimeout(() => winModal.classList.add('active'), 280);
+    setTimeout(() => winModal.classList.add('active'), 240);
   }
 
   undoBtn.addEventListener('click', undoLastMove);
 
   restartBtn.addEventListener('click', () => {
-    if (isAnimating) return;
+    if (hasAnyActivePour()) return;
     playGlassTapSFX(460);
     initGame();
   });
