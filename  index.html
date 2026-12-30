@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Magic Sand Sort 6</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; font-family: 'Segoe UI', Roboto, sans-serif;
+    background: radial-gradient(circle at 50% 8%, #3b1f8a 0%, #1b0e4a 45%, #09041a 100%);
+    color: #fff; display: flex; flex-direction: column; align-items: center;
+    overflow-x: hidden; position: relative;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,0.7), transparent),
+      radial-gradient(2px 2px at 70% 20%, rgba(255,255,255,0.5), transparent),
+      radial-gradient(1.5px 1.5px at 40% 70%, rgba(255,255,255,0.6), transparent),
+      radial-gradient(2px 2px at 85% 65%, rgba(255,255,255,0.4), transparent),
+      radial-gradient(1.5px 1.5px at 10% 85%, rgba(255,255,255,0.5), transparent);
+  }
+  .moon-glow {
+    position: fixed; top: 46px; right: 10%; width: 68px; height: 68px; border-radius: 50%;
+    box-shadow: -14px 10px 0 0 rgba(255, 238, 173, 0.22), -14px 10px 28px 4px rgba(255, 224, 130, 0.14);
+    pointer-events: none; z-index: 0; animation: moonFloat 8s ease-in-out infinite;
+  }
+  @keyframes moonFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+  header {
+    width: 100%; max-width: 760px; padding: 14px 18px 4px;
+    display: flex; align-items: center; justify-content: space-between; z-index: 2;
+  }
+  .title {
+    font-weight: 900; font-size: 1.3rem;
+    background: linear-gradient(90deg, #ffe066, #ff9f1c, #ff6b6b);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .stats { display: flex; gap: 8px; align-items: center; }
+  .badge {
+    background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2);
+    padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+  }
+  .icon-btn {
+    background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #fff; width: 34px; height: 34px; border-radius: 50%; font-size: 0.95rem;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .game-container {
+    width: 100%; max-width: 760px; flex: 1; display: flex; align-items: center;
+    justify-content: center; padding: 36px 10px 12px; z-index: 2;
+  }
+  .bottles-grid {
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end;
+    gap: 42px 16px; padding: 28px 10px 18px; min-height: 390px;
+  }
+  .bottle-wrapper { position: relative; cursor: pointer; touch-action: manipulation; padding-top: 8px; transition: transform 0.24s ease; }
+  .bottle-wrapper.selected { transform: translateY(-28px); z-index: 18; }
+  .bottle-rim {
+    position: absolute; top: 2px; left: -3px; right: -3px; height: 11px; border-radius: 999px;
+    border: 2px solid rgba(255, 255, 255, 0.72); background: rgba(255,255,255,0.22); pointer-events: none;
+  }
+  .bottle {
+    width: 54px; height: 174px; border-radius: 10px 10px 24px 24px;
+    border: 2.5px solid rgba(255, 255, 255, 0.65); border-top: none;
+    background: rgba(255,255,255,0.08); display: flex; flex-direction: column-reverse;
+    overflow: hidden; padding: 8px 5px 5px; gap: 2px;
+  }
+  .layer { width: 100%; height: 25px; border-radius: 6px; flex-shrink: 0; }
+  .color-0 { background: linear-gradient(135deg, #ff5b6e, #d62839); }
+  .color-1 { background: linear-gradient(135deg, #38ef7d, #11998e); }
+  .color-2 { background: linear-gradient(135deg, #42a5f5, #1565c0); }
+  .color-3 { background: linear-gradient(135deg, #ffe066, #f5a623); }
+  .color-4 { background: linear-gradient(135deg, #c56cf0, #8e44ad); }
+  .color-5 { background: linear-gradient(135deg, #ff9f43, #e67e22); }
+  .controls { display: flex; gap: 12px; padding: 8px 16px 20px; z-index: 2; }
+  button.action-btn {
+    border: none; padding: 11px 20px; border-radius: 999px; font-weight: 800; font-size: 0.9rem;
+    cursor: pointer; color: #201244; background: linear-gradient(180deg, #ffe066, #ffb703);
+  }
+  button.action-btn.secondary { background: linear-gradient(180deg, #9b8cff, #6250db); color: #fff; }
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(8, 4, 24, 0.8); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal {
+    background: linear-gradient(180deg, #35228a, #1a0f4d); border: 2px solid rgba(255,255,255,0.25);
+    border-radius: 28px; padding: 26px 22px; max-width: 360px; width: 100%; text-align: center;
+  }
+  .modal h2 { margin: 0 0 10px; color: #ffe066; }
+  .settings-list { display: flex; flex-direction: column; gap: 14px; margin: 16px 0 22px; text-align: left; }
+  .setting-card { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 12px 14px; }
+  .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .range-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .range-row input[type="range"] { flex: 1; accent-color: #ffe066; }
+  .mood-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .mood-pill {
+    background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.16);
+    color: #d8d0ff; padding: 8px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+  }
+  .mood-pill.active { background: rgba(255,224,102,0.2); border-color: #ffe066; color: #ffe066; }
+</style>
+</head>
+<body>
+<div class="moon-glow"></div>
+<header>
+  <div class="title">✨ Magic Sand Sort</div>
+  <div class="stats">
+    <div class="badge" id="levelText">Level 1</div>
+    <div class="badge" id="movesText">Langkah: 0</div>
+    <button class="icon-btn" id="settingsBtn" title="Pengaturan Audio & Musik">⚙️</button>
+  </div>
+</header>
+<main class="game-container"><div class="bottles-grid" id="board"></div></main>
+<div class="controls">
+  <button class="action-btn secondary" id="undoBtn">↩ Undo</button>
+  <button class="action-btn" id="restartBtn">🔄 Restart</button>
+</div>
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <h2>🌙 Pengaturan</h2>
+    <div class="settings-list">
+      <div class="setting-card">
+        <div class="setting-row">
+          <div><strong>🎵 Musik Latar (BGM)</strong><div style="font-size:0.75rem;color:#b7acec;">Nuansa bulan & tidur</div></div>
+          <input type="checkbox" id="bgmToggle" checked />
+        </div>
+        <div class="range-row">
+          <span>🔈</span>
+          <input type="range" id="bgmVolumeSlider" min="0" max="100" value="55" />
+          <span id="bgmVolumeText">55%</span>
+        </div>
+        <div class="mood-pills" id="moodPills">
+          <button type="button" class="mood-pill active" data-mood="moonlight">🌙 Moonlight Box</button>
+          <button type="button" class="mood-pill" data-mood="dreamwave">☁️ Dream Pad</button>
+        </div>
+      </div>
+      <div class="setting-card">
+        <div class="setting-row">
+          <div><strong>⏳ Efek Suara (SFX)</strong><div style="font-size:0.75rem;color:#b7acec;">Pasir & sentuhan gelas</div></div>
+          <input type="checkbox" id="sfxToggle" checked />
+        </div>
+        <div class="range-row">
+          <span>🔈</span>
+          <input type="range" id="sfxVolumeSlider" min="0" max="100" value="75" />
+          <span id="sfxVolumeText">75%</span>
+        </div>
+      </div>
+    </div>
+    <button class="action-btn" id="closeSettingsBtn" style="width:100%;">Selesai ✓</button>
+  </div>
+</div>
+<script>
+  const BOTTLE_CAPACITY = 6, BASE_COLORS = 6;
+  const AUDIO_PREFS_KEY = 'magic_sand_sort_audio_v1';
+  let audioPrefs = { bgmEnabled: true, bgmVolume: 0.55, bgmMood: 'moonlight', sfxEnabled: true, sfxVolume: 0.75 };
+  try { Object.assign(audioPrefs, JSON.parse(localStorage.getItem(AUDIO_PREFS_KEY)) || {}); } catch (e) {}
+  const savePrefs = () => { try { localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify(audioPrefs)); } catch (e) {} };
+
+  let audioCtx = null, bgmMasterGain = null, bgmTimer = null, bgmStep = 0, isBgmRunning = false;
+  const CHORDS = [
+    { pad: [174.61, 220.00, 261.63, 329.63], notes: [523.25, 659.25, 783.99, 659.25] },
+    { pad: [164.81, 196.00, 246.94, 293.66], notes: [493.88, 587.33, 783.99, 587.33] },
+    { pad: [146.83, 174.61, 220.00, 261.63], notes: [440.00, 523.25, 659.25, 523.25] },
+    { pad: [130.81, 196.00, 246.94, 329.63], notes: [392.00, 493.88, 587.33, 493.88] }
+  ];
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      bgmMasterGain = audioCtx.createGain();
+      bgmMasterGain.gain.value = audioPrefs.bgmEnabled ? audioPrefs.bgmVolume * 0.32 : 0;
+      bgmMasterGain.connect(audioCtx.destination);
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function updateBgmGain() {
+    if (!audioCtx || !bgmMasterGain) return;
+    bgmMasterGain.gain.setTargetAtTime(audioPrefs.bgmEnabled ? audioPrefs.bgmVolume * 0.32 : 0.0001, audioCtx.currentTime, 0.12);
+  }
+  function playNote(freq, time, dur, isPad) {
+    const osc = audioCtx.createOscillator(), filter = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
+    osc.type = 'sine'; osc.frequency.setValueAtTime(freq, time);
+    filter.type = 'lowpass'; filter.frequency.setValueAtTime(isPad ? 720 : 1400, time);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(isPad ? 0.11 : 0.22, time + (isPad ? 0.9 : 0.06));
+    g.gain.exponentialRampToValueAtTime(0.0008, time + dur);
+    osc.connect(filter); filter.connect(g); g.connect(bgmMasterGain);
+    osc.start(time); osc.stop(time + dur + 0.08);
+  }
+  function tickBgm() {
+    if (!audioPrefs.bgmEnabled) return;
+    ensureAudio();
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime + 0.05;
+    const chord = CHORDS[Math.floor(bgmStep / 4) % CHORDS.length];
+    const beat = bgmStep % 4;
+    if (beat === 0) chord.pad.forEach((f, i) => { if (audioPrefs.bgmMood === 'dreamwave' || i < 3) playNote(f, now, 3.85, true); });
+    const n = chord.notes[beat];
+    if (audioPrefs.bgmMood === 'moonlight') playNote(n, now, 2.2, false);
+    else if (beat % 2 === 0) playNote(n * 0.5, now, 2.8, false);
+    bgmStep++;
+  }
+  function unlockAudio() {
+    ensureAudio(); updateBgmGain();
+    if (audioPrefs.bgmEnabled && !isBgmRunning) { isBgmRunning = true; tickBgm(); bgmTimer = setInterval(tickBgm, 960); }
+  }
+  window.addEventListener('pointerdown', unlockAudio, { once: true });
+
+  const settingsModal = document.getElementById('settingsModal');
+  document.getElementById('settingsBtn').onclick = () => settingsModal.classList.add('active');
+  document.getElementById('closeSettingsBtn').onclick = () => settingsModal.classList.remove('active');
+  const bgmToggle = document.getElementById('bgmToggle'), bgmSlider = document.getElementById('bgmVolumeSlider'), bgmText = document.getElementById('bgmVolumeText');
+  const sfxToggle = document.getElementById('sfxToggle'), sfxSlider = document.getElementById('sfxVolumeSlider'), sfxText = document.getElementById('sfxVolumeText');
+  bgmToggle.checked = audioPrefs.bgmEnabled; sfxToggle.checked = audioPrefs.sfxEnabled;
+  bgmSlider.value = Math.round(audioPrefs.bgmVolume * 100); bgmText.textContent = bgmSlider.value + '%';
+  sfxSlider.value = Math.round(audioPrefs.sfxVolume * 100); sfxText.textContent = sfxSlider.value + '%';
+  bgmToggle.onchange = () => { audioPrefs.bgmEnabled = bgmToggle.checked; savePrefs(); unlockAudio(); updateBgmGain(); };
+  bgmSlider.oninput = () => { audioPrefs.bgmVolume = bgmSlider.value / 100; bgmText.textContent = bgmSlider.value + '%'; savePrefs(); updateBgmGain(); };
+  sfxToggle.onchange = () => { audioPrefs.sfxEnabled = sfxToggle.checked; savePrefs(); };
+  sfxSlider.oninput = () => { audioPrefs.sfxVolume = sfxSlider.value / 100; sfxText.textContent = sfxSlider.value + '%'; savePrefs(); };
+  document.getElementById('moodPills').onclick = (e) => {
+    const b = e.target.closest('.mood-pill'); if (!b) return;
+    audioPrefs.bgmMood = b.dataset.mood; savePrefs();
+    document.querySelectorAll('.mood-pill').forEach(p => p.classList.toggle('active', p === b));
+  };
+
+  let tubes = [], history = [], selected = null, moves = 0, incoming = [];
+  function gen() {
+    const d = []; for (let c = 0; c < BASE_COLORS; c++) for (let i = 0; i < BOTTLE_CAPACITY; i++) d.push(c);
+    d.sort(() => Math.random() - 0.5);
+    const out = []; for (let i = 0; i < BASE_COLORS; i++) out.push(d.slice(i * BOTTLE_CAPACITY, (i + 1) * BOTTLE_CAPACITY));
+    out.push([], []); return out;
+  }
+  function render() {
+    const board = document.getElementById('board'); board.innerHTML = '';
+    tubes.forEach((t, i) => {
+      const w = document.createElement('div'); w.className = 'bottle-wrapper' + (selected === i ? ' selected' : '');
+      const rim = document.createElement('div'); rim.className = 'bottle-rim';
+      const b = document.createElement('div'); b.className = 'bottle';
+      t.forEach(c => { const l = document.createElement('div'); l.className = 'layer color-' + c; b.appendChild(l); });
+      w.append(rim, b); w.onclick = () => clickTube(i); board.appendChild(w);
+    });
+    document.getElementById('movesText').textContent = 'Langkah: ' + moves;
+  }
+  function clickTube(i) {
+    if (selected === null) { if (tubes[i].length) { selected = i; render(); } return; }
+    if (selected === i) { selected = null; render(); return; }
+    const from = tubes[selected], to = tubes[i];
+    if (from.length && (to.length + incoming[i]) < BOTTLE_CAPACITY && (!to.length || to[to.length - 1] === from[from.length - 1])) {
+      history.push(tubes.map(x => [...x]));
+      const color = from[from.length - 1];
+      let count = 0;
+      while (from.length && from[from.length - 1] === color && (to.length + incoming[i] + count) < BOTTLE_CAPACITY) { from.pop(); count++; }
+      incoming[i] += count; moves++;
+      setTimeout(() => { for (let k = 0; k < count; k++) to.push(color); incoming[i] -= count; render(); }, 180);
+    }
+    selected = null; render();
+  }
+  document.getElementById('undoBtn').onclick = () => { if (history.length) { tubes = history.pop(); moves = Math.max(0, moves - 1); selected = null; render(); } };
+  document.getElementById('restartBtn').onclick = () => { tubes = gen(); history = []; incoming = tubes.map(() => 0); moves = 0; selected = null; render(); };
+  tubes = gen(); incoming = tubes.map(() => 0); render();
+</script>
+</body>
+</html>
