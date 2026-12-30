@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Magic Sort - Water Sort Puzzle</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: 'Segoe UI', Roboto, sans-serif;
+    background: radial-gradient(circle at 50% 10%, #3b1f8a 0%, #1b0e4a 45%, #09041a 100%);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+    position: relative;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,0.7), transparent),
+      radial-gradient(2px 2px at 70% 20%, rgba(255,255,255,0.5), transparent),
+      radial-gradient(1.5px 1.5px at 40% 70%, rgba(255,255,255,0.6), transparent),
+      radial-gradient(2px 2px at 85% 65%, rgba(255,255,255,0.4), transparent),
+      radial-gradient(1.5px 1.5px at 10% 85%, rgba(255,255,255,0.5), transparent);
+    pointer-events: none;
+    z-index: 0;
+  }
+  header {
+    width: 100%;
+    max-width: 680px;
+    padding: 14px 20px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 2;
+  }
+  .title {
+    font-weight: 900;
+    font-size: 1.35rem;
+    letter-spacing: 0.5px;
+    background: linear-gradient(90deg, #ffe066, #ff9f1c, #ff6b6b);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 8px rgba(255, 200, 60, 0.35));
+  }
+  .stats {
+    display: flex;
+    gap: 10px;
+  }
+  .badge {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+  .game-container {
+    width: 100%;
+    max-width: 680px;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 14px;
+    z-index: 2;
+  }
+  .bottles-grid {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 20px 16px;
+    padding: 18px 10px;
+    min-height: 360px;
+  }
+  .bottle-wrapper {
+    position: relative;
+    cursor: pointer;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    z-index: 1;
+  }
+  .bottle-wrapper.selected {
+    transform: translateY(-26px) scale(1.06);
+    z-index: 10;
+    filter: drop-shadow(0 0 14px rgba(255, 230, 100, 0.55));
+  }
+  .bottle-wrapper.pouring {
+    transition: transform 0.45s ease;
+    z-index: 20;
+  }
+  .bottle-wrapper.spawn {
+    animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes popIn {
+    0% { transform: scale(0.2) translateY(40px); opacity: 0; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  .bottle {
+    width: 46px;
+    height: 164px;
+    border-radius: 16px 16px 22px 22px;
+    border: 2.5px solid rgba(255, 255, 255, 0.6);
+    background: linear-gradient(110deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.05) 40%, rgba(255,255,255,0.14) 100%);
+    box-shadow:
+      inset 0 0 14px rgba(255, 255, 255, 0.28),
+      inset 6px 0 12px rgba(255,255,255,0.18),
+      0 12px 24px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column-reverse;
+    overflow: hidden;
+    position: relative;
+    padding: 5px;
+    gap: 2.5px;
+    backdrop-filter: blur(4px);
+  }
+  .bottle::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 12px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.55), rgba(255,255,255,0.1));
+    border-bottom: 1px solid rgba(255,255,255,0.35);
+    z-index: 3;
+    border-radius: 10px 10px 4px 4px;
+  }
+  .bottle::after {
+    content: '';
+    position: absolute;
+    top: 14px;
+    bottom: 10px;
+    left: 6px;
+    width: 7px;
+    border-radius: 99px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.65), rgba(255,255,255,0.05));
+    pointer-events: none;
+    z-index: 4;
+  }
+  .layer {
+    width: 100%;
+    height: 34px;
+    border-radius: 8px;
+    position: relative;
+    box-shadow:
+      inset 0 3px 6px rgba(255,255,255,0.4),
+      inset 0 -3px 6px rgba(0,0,0,0.28);
+    flex-shrink: 0;
+    transition: height 0.25s ease, opacity 0.25s ease;
+  }
+  .layer::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: 8px;
+    width: 10px;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.45);
+  }
+  .color-0 { background: linear-gradient(135deg, #ff5b6e, #d62839); }
+  .color-1 { background: linear-gradient(135deg, #38ef7d, #11998e); }
+  .color-2 { background: linear-gradient(135deg, #42a5f5, #1565c0); }
+  .color-3 { background: linear-gradient(135deg, #ffe066, #f5a623); }
+  .stream {
+    position: fixed;
+    width: 10px;
+    border-radius: 0 0 8px 8px;
+    pointer-events: none;
+    z-index: 30;
+    box-shadow: 0 0 10px rgba(255,255,255,0.45);
+    transform-origin: top center;
+    animation: streamFall 0.42s ease forwards;
+  }
+  @keyframes streamFall {
+    0% { transform: scaleY(0); opacity: 0.4; }
+    40% { transform: scaleY(1); opacity: 1; }
+    100% { transform: scaleY(1); opacity: 0; }
+  }
+  .splash-ring {
+    position: fixed;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.75);
+    pointer-events: none;
+    z-index: 25;
+    animation: splash 0.45s ease-out forwards;
+  }
+  @keyframes splash {
+    0% { transform: scale(0.3); opacity: 0.9; }
+    100% { transform: scale(1.8); opacity: 0; }
+  }
+  .controls {
+    display: flex;
+    gap: 14px;
+    padding: 10px 16px 24px;
+    z-index: 2;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    border: none;
+    outline: none;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 0.92rem;
+    cursor: pointer;
+    color: #201244;
+    background: linear-gradient(180deg, #ffe066, #ffb703);
+    box-shadow: 0 5px 0 #b87d00, 0 8px 20px rgba(0,0,0,0.45);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  button:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 #b87d00, 0 3px 8px rgba(0,0,0,0.3);
+  }
+  button.secondary {
+    background: linear-gradient(180deg, #9b8cff, #6250db);
+    color: #fff;
+    box-shadow: 0 5px 0 #3f31a3, 0 8px 20px rgba(0,0,0,0.45);
+  }
+  button.secondary:active {
+    box-shadow: 0 1px 0 #3f31a3;
+  }
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 4, 24, 0.8);
+    backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    padding: 20px;
+  }
+  .modal-overlay.active {
+    display: flex;
+  }
+  .modal {
+    background: linear-gradient(180deg, #35228a, #1a0f4d);
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-radius: 28px;
+    padding: 30px 24px;
+    max-width: 350px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    animation: popIn 0.35s ease;
+  }
+  .modal h2 {
+    margin: 0 0 10px;
+    font-size: 1.7rem;
+    color: #ffe066;
+    text-shadow: 0 3px 10px rgba(255, 224, 102, 0.4);
+  }
+  .modal p {
+    margin: 0 0 22px;
+    color: #d8d0ff;
+    font-size: 0.95rem;
+    line-height: 1.4;
+  }
+  @media (max-width: 480px) {
+    .bottle {
+      width: 38px;
+      height: 138px;
+      padding: 4px;
+      gap: 2px;
+    }
+    .layer {
+      height: 29px;
+    }
+    .bottles-grid {
+      gap: 16px 10px;
+      min-height: 300px;
+    }
+    .bottle-wrapper.selected {
+      transform: translateY(-18px) scale(1.05);
+    }
+    .stream {
+      width: 8px;
+    }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">✨ Magic Sort</div>
+  <div class="stats">
+    <div class="badge" id="levelText">Level 1</div>
+    <div class="badge" id="movesText">Langkah: 0</div>
+  </div>
+</header>
+<main class="game-container">
+  <div class="bottles-grid" id="board"></div>
+</main>
+<div class="controls">
+  <button class="secondary" id="undoBtn">↩ Undo</button>
+  <button id="restartBtn">🔄 Restart</button>
+</div>
+<div class="modal-overlay" id="winModal">
+  <div class="modal">
+    <h2>🎉 Level Selesai!</h2>
+    <p>Kamu berhasil menyortir semua cairan ajaib dengan sempurna.</p>
+    <button id="modalNextBtn">Lanjut Level Berikutnya ▶</button>
+  </div>
+</div>
+<script>
+  const COLORS = 4;
+  const BOTTLE_CAPACITY = 4;
+  let tubes = [];
+  let history = [];
+  let selectedTube = null;
+  let moves = 0;
+  let level = 1;
+  let isAnimating = false;
+  const boardEl = document.getElementById('board');
+  const movesText = document.getElementById('movesText');
+  const levelText = document.getElementById('levelText');
+  const undoBtn = document.getElementById('undoBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const winModal = document.getElementById('winModal');
+  const modalNextBtn = document.getElementById('modalNextBtn');
+  const COLOR_HEX = {
+    0: '#ff5b6e',
+    1: '#38ef7d',
+    2: '#42a5f5',
+    3: '#ffe066'
+  };
+  function generateLevel(levelNum) {
+    const filledCount = 6;
+    let deck = [];
+    for (let i = 0; i < filledCount; i++) {
+      const color = i % COLORS;
+      for (let j = 0; j < BOTTLE_CAPACITY; j++) {
+        deck.push(color);
+      }
+    }
+    let newTubes;
+    let attempts = 0;
+    do {
+      shuffle(deck);
+      newTubes = [];
+      for (let i = 0; i < filledCount; i++) {
+        newTubes.push(deck.slice(i * BOTTLE_CAPACITY, (i + 1) * BOTTLE_CAPACITY));
+      }
+      newTubes.push([]);
+      attempts++;
+    } while ((isAlreadySolved(newTubes) || hasFullUniformTube(newTubes)) && attempts < 100);
+    if (levelNum > 1) newTubes.push([]);
+    return newTubes;
+  }
+  function hasFullUniformTube(arr) {
+    return arr.some(t => t.length === BOTTLE_CAPACITY && t.every(c => c === t[0]));
+  }
+  function isAlreadySolved(arr) {
+    return arr.every(t => t.length === 0 || (t.length === BOTTLE_CAPACITY && t.every(c => c === t[0])));
+  }
+  function shuffle(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+  }
+  function initGame() {
+    tubes = generateLevel(level);
+    history = [];
+    selectedTube = null;
+    moves = 0;
+    isAnimating = false;
+    updateUI();
+    winModal.classList.remove('active');
+  }
+  function saveHistory() {
+    history.push({
+      tubes: tubes.map(t => [...t]),
+      moves: moves
+    });
+  }
+  function updateUI() {
+    movesText.textContent = `Langkah: ${moves}`;
+    levelText.textContent = `Level ${level}`;
+    renderBoard(true);
+  }
+  function renderBoard(withSpawn = false) {
+    boardEl.innerHTML = '';
+    tubes.forEach((tube, index) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'bottle-wrapper' + (selectedTube === index ? ' selected' : '');
+      if (withSpawn) wrapper.classList.add('spawn');
+      wrapper.dataset.index = index;
+      const bottle = document.createElement('div');
+      bottle.className = 'bottle';
+      tube.forEach(colorId => {
+        const layer = document.createElement('div');
+        layer.className = `layer color-${colorId}`;
+        bottle.appendChild(layer);
+      });
+      wrapper.appendChild(bottle);
+      wrapper.addEventListener('click', () => handleTubeClick(index));
+      boardEl.appendChild(wrapper);
+    });
+  }
+  function handleTubeClick(index) {
+    if (isAnimating) return;
+    if (selectedTube === null) {
+      if (tubes[index].length > 0) {
+        selectedTube = index;
+        renderBoard(false);
+      }
+    } else if (selectedTube === index) {
+      selectedTube = null;
+      renderBoard(false);
+    } else {
+      if (canPour(selectedTube, index)) {
+        animatePour(selectedTube, index);
+      } else {
+        if (tubes[index].length > 0) {
+          selectedTube = index;
+        } else {
+          selectedTube = null;
+        }
+        renderBoard(false);
+      }
+    }
+  }
+  function canPour(fromIdx, toIdx) {
+    const from = tubes[fromIdx];
+    const to = tubes[toIdx];
+    if (from.length === 0) return false;
+    if (to.length >= BOTTLE_CAPACITY) return false;
+    const topFrom = from[from.length - 1];
+    const topTo = to.length > 0 ? to[to.length - 1] : null;
+    return topTo === null || topFrom === topTo;
+  }
+  function animatePour(fromIdx, toIdx) {
+    isAnimating = true;
+    const fromEl = boardEl.querySelector(`.bottle-wrapper[data-index="${fromIdx}"]`);
+    const toEl = boardEl.querySelector(`.bottle-wrapper[data-index="${toIdx}"]`);
+    if (!fromEl || !toEl) {
+      finishPour(fromIdx, toIdx);
+      return;
+    }
+    const fromRect = fromEl.getBoundingClientRect();
+    const toRect = toEl.getBoundingClientRect();
+    const colorId = tubes[fromIdx][tubes[fromIdx].length - 1];
+    const colorHex = COLOR_HEX[colorId];
+    const goingRight = toRect.left >= fromRect.left;
+    const angle = goingRight ? 68 : -68;
+    const targetX = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2);
+    const targetY = toRect.top - fromRect.top - 52;
+    fromEl.classList.add('pouring');
+    fromEl.style.transition = 'transform 0.35s cubic-bezier(0.34, 1.3, 0.64, 1)';
+    fromEl.style.transformOrigin = goingRight ? 'bottom right' : 'bottom left';
+    fromEl.style.transform = `translate(${targetX}px, ${targetY}px) rotate(${angle}deg)`;
+    setTimeout(() => {
+      createStream(fromRect, toRect, goingRight, colorHex);
+      setTimeout(() => {
+        fromEl.style.transform = 'translate(0, 0) rotate(0deg)';
+        setTimeout(() => {
+          finishPour(fromIdx, toIdx);
+        }, 280);
+      }, 360);
+    }, 320);
+  }
+  function createStream(fromRect, toRect, goingRight, colorHex) {
+    const stream = document.createElement('div');
+    stream.className = 'stream';
+    stream.style.background = `linear-gradient(180deg, ${colorHex}, rgba(255,255,255,0.85))`;
+    const startX = toRect.left + toRect.width / 2 - 4;
+    const topY = Math.min(fromRect.top, toRect.top) - 20;
+    const bottomY = toRect.top + 8;
+    const height = Math.max(40, bottomY - topY);
+    stream.style.left = `${startX}px`;
+    stream.style.top = `${topY}px`;
+    stream.style.height = `${height}px`;
+    document.body.appendChild(stream);
+    setTimeout(() => stream.remove(), 450);
+    const splash = document.createElement('div');
+    splash.className = 'splash-ring';
+    const size = 26;
+    splash.style.width = `${size}px`;
+    splash.style.height = `${size}px`;
+    splash.style.left
